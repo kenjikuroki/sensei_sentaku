@@ -1,4 +1,4 @@
-package com.kuroki.unkoukamotsu4
+package com.kuroki.sensui4
 
 import io.flutter.embedding.android.FlutterActivity
 
