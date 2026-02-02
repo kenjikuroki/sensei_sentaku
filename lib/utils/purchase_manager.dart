@@ -9,7 +9,7 @@ class PurchaseManager {
   PurchaseManager._internal();
 
   final InAppPurchase _iap = InAppPurchase.instance;
-  final String _kPremiumProductId = 'unlock_ryokaku_4';
+  final String _kPremiumProductId = 'unlock_sensui4';
   static const String _kIsPremiumKey = 'is_premium_user';
 
   final ValueNotifier<bool> isPremium = ValueNotifier(false);
