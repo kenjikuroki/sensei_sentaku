@@ -6,14 +6,15 @@ import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 import 'package:in_app_review/in_app_review.dart';
 
 import 'package:appinio_swiper/appinio_swiper.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
 import 'dart:convert';
 import 'widgets/ad_banner.dart';
 import 'utils/ad_manager.dart';
 import 'utils/purchase_manager.dart';
 import 'widgets/premium_unlock_card.dart';
 import 'widgets/special_offer_dialog.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:url_launcher/url_launcher.dart'; // Restored
+import 'utils/prefs_helper.dart' as central_prefs; // Centralized prefs helper
 
 
 Future<void> main() async {
@@ -57,95 +58,8 @@ class Quiz {
   }
 }
 
-class PrefsHelper {
-  static const String _keyWeakQuestions = 'weak_questions';
-  static const String _keyAdCounter = 'ad_counter';
 
-  static Future<bool> shouldShowInterstitial() async {
-    final prefs = await SharedPreferences.getInstance();
-    int current = prefs.getInt(_keyAdCounter) ?? 0;
-    current++;
-    await prefs.setInt(_keyAdCounter, current);
-    return (current % 2 == 0);
-  }
-
-  static const String _keyCompleteQuizCount = 'complete_quiz_count';
-
-  static Future<bool> shouldRequestReview() async {
-    final prefs = await SharedPreferences.getInstance();
-    int current = prefs.getInt(_keyCompleteQuizCount) ?? 0;
-    current++;
-    await prefs.setInt(_keyCompleteQuizCount, current);
-    
-    // 2回目の完了時のみレビュー依頼を表示
-    return (current == 2);
-  }
-  
-  static Future<void> saveHighScore(String categoryKey, int score) async {
-    final prefs = await SharedPreferences.getInstance();
-    final currentHigh = prefs.getInt(categoryKey) ?? 0;
-    if (score > currentHigh) {
-      await prefs.setInt(categoryKey, score);
-    }
-  }
-
-  static Future<int> getHighScore(String categoryKey) async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt(categoryKey) ?? 0;
-  }
-
-  static Future<void> addWeakQuestions(List<String> questions) async {
-    if (questions.isEmpty) return;
-    final prefs = await SharedPreferences.getInstance();
-    final List<String> current = prefs.getStringList(_keyWeakQuestions) ?? [];
-    
-    bool changed = false;
-    for (final q in questions) {
-      if (!current.contains(q)) {
-        current.add(q);
-        changed = true;
-      }
-    }
-    
-    if (changed) {
-      await prefs.setStringList(_keyWeakQuestions, current);
-    }
-  }
-
-  static Future<void> removeWeakQuestions(List<String> questions) async {
-    if (questions.isEmpty) return;
-    final prefs = await SharedPreferences.getInstance();
-    final List<String> current = prefs.getStringList(_keyWeakQuestions) ?? [];
-    
-    bool changed = false;
-    for (final q in questions) {
-       if (current.remove(q)) {
-         changed = true;
-       }
-    }
-    
-    if (changed) {
-      await prefs.setStringList(_keyWeakQuestions, current);
-    }
-  }
-
-  static Future<List<String>> getWeakQuestions() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getStringList(_keyWeakQuestions) ?? [];
-  }
-
-  static const String _keyHasSeenSpecialOffer = 'has_seen_special_offer';
-
-  static Future<bool> hasSeenSpecialOffer() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyHasSeenSpecialOffer) ?? false;
-  }
-
-  static Future<void> setHasSeenSpecialOffer() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyHasSeenSpecialOffer, true);
-  }
-}
+// Redundant import removed from here
 
 class QuizData {
   static Map<String, List<Quiz>> _data = {};
@@ -189,14 +103,14 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '潜水士選択',
+      title: '潜水士試験対策 選択問題',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1565C0)),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF102A43)),
         useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFE1F5FE),
+        scaffoldBackgroundColor: const Color(0xFFF0F4F8),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF1565C0),
+          backgroundColor: Color(0xFF102A43),
           foregroundColor: Colors.white,
           elevation: 0,
         ),
@@ -252,7 +166,7 @@ class _HomePageState extends State<HomePage> {
   }
   
   Future<void> _loadUserData() async {
-    final weakList = await PrefsHelper.getWeakQuestions();
+    final weakList = await central_prefs.PrefsHelper.getWeakQuestions();
     if (mounted) {
       setState(() {
         _weaknessCount = weakList.length;
@@ -290,7 +204,7 @@ class _HomePageState extends State<HomePage> {
 
   void _startWeaknessReview(BuildContext context) async {
     final navigator = Navigator.of(context);
-    final weakTexts = await PrefsHelper.getWeakQuestions();
+    final weakTexts = await central_prefs.PrefsHelper.getWeakQuestions();
     if (!mounted) return;
     if (weakTexts.isEmpty) return;
 
@@ -393,7 +307,7 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          "潜水士選択",
+          "潜水士試験対策 選択問題",
           style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
         ),
         centerTitle: true,
@@ -762,21 +676,21 @@ class _QuizPageState extends State<QuizPage> {
 
   Future<void> _finishQuiz() async {
     if (widget.categoryKey != null) {
-      await PrefsHelper.saveHighScore(widget.categoryKey!, _score);
+      await central_prefs.PrefsHelper.saveHighScore(widget.categoryKey!, _score);
     }
 
     if (_incorrectQuizzes.isNotEmpty) {
       final incorrectTexts = _incorrectQuizzes.map((q) => q.question).toList();
-      await PrefsHelper.addWeakQuestions(incorrectTexts);
+      await central_prefs.PrefsHelper.addWeakQuestions(incorrectTexts);
     }
 
     if (widget.isWeaknessReview && _correctQuizzesInReview.isNotEmpty) {
       final correctTexts = _correctQuizzesInReview.map((q) => q.question).toList();
-      await PrefsHelper.removeWeakQuestions(correctTexts);
+      await central_prefs.PrefsHelper.removeWeakQuestions(correctTexts);
     }
     
     if (mounted) {
-      final shouldReview = await PrefsHelper.shouldRequestReview();
+      final shouldReview = await central_prefs.PrefsHelper.shouldRequestReview();
       if (shouldReview) {
         final InAppReview inAppReview = InAppReview.instance;
         if (await inAppReview.isAvailable()) {
@@ -784,7 +698,7 @@ class _QuizPageState extends State<QuizPage> {
         }
       }
 
-      final shouldShow = await PrefsHelper.shouldShowInterstitial();
+      final shouldShow = await central_prefs.PrefsHelper.shouldShowInterstitial();
       
       if (shouldShow) {
         AdManager.instance.showInterstitial(
@@ -792,17 +706,19 @@ class _QuizPageState extends State<QuizPage> {
             if (mounted) {
               // Check Special Offer Conditions
               final isPremium = PurchaseManager.instance.isPremium.value;
-              final hasSeen = await PrefsHelper.hasSeenSpecialOffer();
+              final hasSeen = await central_prefs.PrefsHelper.isSpecialOfferShown();
               final now = DateTime.now();
               final limitDate = DateTime(2026, 3, 1);
               
               if (!isPremium && !hasSeen && now.isBefore(limitDate)) {
-                 await showDialog(
-                   context: context,
-                   barrierDismissible: false,
-                   builder: (reqContext) => const SpecialOfferDialog(),
-                 );
-                 await PrefsHelper.setHasSeenSpecialOffer();
+                 if (mounted) {
+                   await showDialog(
+                     context: context,
+                     barrierDismissible: false,
+                     builder: (reqContext) => const SpecialOfferDialog(),
+                   );
+                   await central_prefs.PrefsHelper.markSpecialOfferShown();
+                 }
               }
 
               if (mounted) {
